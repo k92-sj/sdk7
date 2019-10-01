@@ -1,9 +1,9 @@
-use crate::lib::api_client::{query, Blob, QueryResponseReply, ReadResponse};
+use crate::lib::api_client::{query, QueryResponseReply, ReadResponse};
 use crate::lib::env::ClientEnv;
 use crate::lib::error::{DfxError, DfxResult};
-use crate::lib::CanisterId;
 use crate::util::clap::validators;
 use clap::{App, Arg, ArgMatches, SubCommand};
+use ic_http_agent::{Blob, CanisterId};
 use tokio::runtime::Runtime;
 
 pub fn construct() -> App<'static, 'static> {
@@ -52,17 +52,17 @@ where
             println!("Pending");
             Ok(())
         }
-        Ok(ReadResponse::Replied {
-            reply: QueryResponseReply { arg: Blob(blob) },
-        }) => {
-            println!("{}", String::from_utf8_lossy(&blob));
+        Ok(ReadResponse::Replied { reply }) => {
+            if let Some(QueryResponseReply { arg: Blob(blob) }) = reply {
+                println!("{}", String::from_utf8_lossy(&blob));
+            }
             Ok(())
         }
         Ok(ReadResponse::Rejected {
             reject_code,
             reject_message,
         }) => Err(DfxError::ClientError(reject_code, reject_message)),
-        // TODO: remove this when moving to ic_http_api.
+        // TODO(SDK-446): remove this when moving api_client to ic_http_agent.
         Ok(ReadResponse::Unknown) => Err(DfxError::Unknown("Unknown response".to_owned())),
         Err(x) => Err(x),
     }
