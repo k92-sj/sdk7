@@ -142,7 +142,7 @@ set_default_bitcoin_enabled() {
     assert_file_not_empty .dfx/ic-btc-adapter-pid
 }
 
-@test "dfx replica --enable-bitcoin without no other configuration succeeds" {
+@test "dfx replica --enable-bitcoin with no other configuration succeeds" {
     dfx_new hello
 
     dfx_start_replica_and_bootstrap --enable-bitcoin
@@ -167,3 +167,32 @@ set_default_bitcoin_enabled() {
 
     assert_file_not_empty .dfx/ic-btc-adapter-pid
 }
+
+@test "dfx start with both bitcoin and canister http enabled" {
+    dfx_new hello
+
+    dfx_start --enable-bitcoin --enable-canister-http
+
+    assert_file_not_empty .dfx/ic-btc-adapter-pid
+    assert_file_not_empty .dfx/ic-canister-http-adapter-pid
+
+    install_asset greet
+    assert_command dfx deploy
+    assert_command dfx canister call hello greet '("Alpha")'
+    assert_eq '("Hello, Alpha!")'
+}
+
+@test "dfx replica+bootstrap with both bitcoin and canister http enabled" {
+    dfx_new hello
+
+    dfx_start_replica_and_bootstrap --enable-bitcoin --enable-canister-http
+
+    assert_file_not_empty .dfx/ic-btc-adapter-pid
+    assert_file_not_empty .dfx/ic-canister-http-adapter-pid
+
+    install_asset greet
+    assert_command dfx deploy
+    assert_command dfx canister call hello greet '("Alpha")'
+    assert_eq '("Hello, Alpha!")'
+}
+
