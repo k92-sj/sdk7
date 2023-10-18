@@ -4,18 +4,18 @@ use crate::lib::nns_types::account_identifier::Subaccount;
 use crate::lib::operations::cycles_ledger;
 use crate::lib::root_key::fetch_root_key_if_needed;
 use crate::util::clap::parsers::cycle_amount_parser;
-use anyhow::Context;
 use candid::Principal;
-use clap::{ArgGroup, Parser};
+use clap::Parser;
+use slog::warn;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Transfer cycles to another principal.
 #[derive(Parser)]
-#[clap(
-group(ArgGroup::new("target").multiple(false).required(true)),
-)]
 pub struct TransferOpts {
-    /// The amount of cycles to send.
+    /// Transfer cycles to this principal.
+    to: Principal,
+
+    /// The number of cycles to send.
     #[arg(value_parser = cycle_amount_parser)]
     amount: u128,
 
@@ -23,22 +23,14 @@ pub struct TransferOpts {
     #[arg(long)]
     from_subaccount: Option<Subaccount>,
 
-    /// Transfer cycles to this principal.
-    #[arg(long, group = "target")]
-    to_owner: Option<Principal>,
-
     /// Transfer cycles to this subaccount.
-    #[arg(long, requires("to_owner"))]
+    #[arg(long)]
     to_subaccount: Option<Subaccount>,
 
     /// Transaction timestamp, in nanoseconds, for use in controlling transaction-deduplication, default is system-time.
     /// https://internetcomputer.org/docs/current/developer-docs/integrations/icrc-1/#transaction-deduplication-
     #[arg(long)]
     created_at_time: Option<u64>,
-
-    /// Transfer fee.
-    #[arg(long, value_parser = cycle_amount_parser)]
-    fee: Option<u128>,
 
     /// Memo.
     #[arg(long)]
@@ -65,30 +57,27 @@ pub async fn exec(env: &dyn Environment, opts: TransferOpts) -> DfxResult {
             .as_nanos() as u64,
     );
 
-    let block_index = if let Some(to_owner) = opts.to_owner {
-        let from_subaccount = opts.from_subaccount.map(|x| x.0);
-        let to_subaccount = opts.to_subaccount.map(|x| x.0);
-        cycles_ledger::transfer(
-            agent,
-            amount,
-            from_subaccount,
-            to_owner,
-            to_subaccount,
-            created_at_time,
-            opts.fee,
-            opts.memo,
-            opts.cycles_ledger_canister_id,
-        )
-        .await
-        .with_context(|| {
-            format!(
-                "If you retry this operation, use --created-at-time {}",
-                created_at_time
-            )
-        })?
-    } else {
-        unreachable!();
-    };
+    let from_subaccount = opts.from_subaccount.map(|x| x.0);
+    let to_subaccount = opts.to_subaccount.map(|x| x.0);
+    let result = cycles_ledger::transfer(
+        agent,
+        env.get_logger(),
+        amount,
+        from_subaccount,
+        opts.to,
+        to_subaccount,
+        created_at_time,
+        opts.memo,
+        opts.cycles_ledger_canister_id,
+    )
+    .await;
+    if result.is_err() && opts.created_at_time.is_none() {
+        warn!(
+            env.get_logger(),
+            "If you retry this operation, use --created-at-time {}", created_at_time
+        );
+    }
+    let block_index = result?;
 
     println!("Transfer sent at block index {block_index}");
 
